@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>✨ Vístelo con Estilo — Juego para Vestir ✨</title>
+<!--
+  ============================================================================
+  JUEGO PARA VESTIR  ·  HTML + CSS + JavaScript puro (sin frameworks)
+  ============================================================================
+  · El personaje base (cuerpo gordito y tierno) está en una CAPA FIJA Y BLOQUEADA
+    (constante BODY_SVG) que NUNCA cambia. La ropa se dibuja en capas absolutas
+    POR ENCIMA del cuerpo usando el mismo viewBox "0 0 400 800", por lo que todas
+    las prendas quedan alineadas al cuerpo robusto, no a uno delgado.
+  · Para AGREGAR NUEVAS PRENDAS solo edita el arreglo ITEMS más abajo. Cada prenda
+    tiene: id, name (nombre), category (categoría), z (capa/z-index) y svg
+    (dibujo o imagen). Busca el comentario "===== AGREGAR PRENDAS AQUÍ =====".
+  ============================================================================
+-->
+<style>
+  /* ------------------------------ TEMA / RESET ------------------------------ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --pink-1: #ffe3ef;
+    --pink-2: #ffc1dd;
+    --pink-3: #ff9fc9;
+    --card-bg: #fffdfe;
+    --card-border: #ffd2e6;
+    --accent: #ff5fa2;
+    --accent-dark: #e23b86;
+    --ink: #5b3a4d;
+    --shadow: 0 8px 20px rgba(214, 51, 132, 0.18);
+    --radius: 20px;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: "Baloo 2", "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* Fondo rosado degradado con brillos suaves y estrellitas */
+    background:
+      radial-gradient(2px 2px at 12% 18%, #ffffff 50%, transparent 51%),
+      radial-gradient(2px 2px at 82% 12%, #ffffff 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 68% 32%, #ffffff 50%, transparent 51%),
+      radial-gradient(2px 2px at 25% 72%, #ffffff 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 90% 64%, #ffffff 50%, transparent 51%),
+      radial-gradient(2px 2px at 45% 88%, #ffffff 50%, transparent 51%),
+      radial-gradient(1200px 700px at 50% -10%, var(--pink-1), transparent),
+      linear-gradient(160deg, var(--pink-2), var(--pink-3));
+    background-attachment: fixed;
+  }
+
+  /* ------------------------------ CABECERA ------------------------------ */
+  .topbar { text-align: center; margin-bottom: 14px; }
+  .topbar h1 {
+    font-size: clamp(20px, 3.4vw, 32px);
+    color: #fff;
+    text-shadow: 0 2px 0 var(--accent-dark), 0 6px 14px rgba(180, 30, 100, .35);
+    letter-spacing: .5px;
+  }
+  .topbar p { color: #fff; opacity: .92; font-size: clamp(12px, 1.8vw, 15px); margin-top: 2px; }
+
+  /* ------------------------------ LAYOUT ------------------------------ */
+  .app {
+    width: 100%;
+    max-width: 1280px;
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .panel {
+    flex: 0 0 270px;
+    max-width: 300px;
+    background: rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(6px);
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 14px;
+    max-height: min(78vh, 760px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--pink-3) transparent;
+  }
+  .panel::-webkit-scrollbar { width: 8px; }
+  .panel::-webkit-scrollbar-thumb { background: var(--pink-3); border-radius: 8px; }
+
+  /* ------------------------------ ESCENARIO / PERSONAJE ------------------------------ */
+  .stage-wrap {
+    flex: 1 1 auto;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 260px;
+  }
+
+  .stage {
+    position: relative;
+    aspect-ratio: 1 / 2;            /* mismo ratio que el viewBox 400x800 */
+    height: min(78vh, 760px);
+    max-width: 100%;
+    border-radius: var(--radius);
+    background:
+      radial-gradient(3px 3px at 20% 15%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 78% 22%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 60% 70%, #fff 50%, transparent 51%),
+      radial-gradient(2.5px 2.5px at 30% 85%, #fff 50%, transparent 51%),
+      linear-gradient(170deg, #ffe9f3, #ffc7e2);
+    box-shadow: inset 0 0 40px rgba(255, 120, 180, .25), var(--shadow);
+    overflow: hidden;
+    animation: floaty 5s ease-in-out infinite;
+  }
+  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+  /* Cada CAPA de ropa va absoluta sobre el personaje y se apila con z-index */
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .layer svg { width: 100%; height: 100%; display: block; }
+  .layer-body { /* CAPA BASE BLOQUEADA: nunca se modifica por JS */ }
+
+  /* Animación suave al cambiar una prenda */
+  .pop { animation: pop .35s cubic-bezier(.2, .9, .3, 1.3); transform-origin: 50% 60%; }
+  @keyframes pop { 0% { transform: scale(.92); opacity: .35; } 100% { transform: scale(1); opacity: 1; } }
+
+  /* ------------------------------ BOTONES INFERIORES ------------------------------ */
+  .round-btn {
+    position: absolute;
+    bottom: 14px;
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    cursor: pointer;
+    font-size: 26px;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(200, 40, 110, .35);
+    transition: transform .15s ease, box-shadow .15s ease;
+    display: grid; place-items: center;
+  }
+  .round-btn:hover { transform: translateY(-3px) scale(1.06); }
+  .round-btn:active { transform: scale(.94); }
+  .reset-btn { left: 8px;  background: linear-gradient(160deg, #ff8fbf, #ff5fa2); }
+  .save-btn  { right: 8px; background: linear-gradient(160deg, #6fe0a8, #2fbf86); }
+
+  /* ------------------------------ CATEGORÍAS Y TARJETAS ------------------------------ */
+  .cat { margin-bottom: 16px; }
+  .cat h3 {
+    font-size: 14px;
+    color: var(--accent-dark);
+    margin-bottom: 8px;
+    display: flex; align-items: center; gap: 6px;
+    text-transform: uppercase; letter-spacing: .6px;
+  }
+  .cat h3 .ico { font-size: 16px; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 8px;
+  }
+
+  .card {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: var(--card-bg);
+    border: 2px solid var(--card-border);
+    border-radius: 16px;
+    cursor: pointer;
+    overflow: hidden;
+    box-shadow: 0 3px 8px rgba(220, 80, 140, .12);
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+    /* brillo suave dentro de la tarjeta */
+    background-image: radial-gradient(circle at 28% 22%, rgba(255,255,255,.9), transparent 45%);
+  }
+  .card:hover { transform: translateY(-3px) scale(1.04); box-shadow: 0 8px 16px rgba(220, 80, 140, .25); }
+  .card .thumb { width: 100%; height: 100%; }
+  .card.card-none { display: grid; place-items: center; }
+  .card .none-ico { font-size: 24px; color: #d39ab6; }
+
+  .card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255, 95, 162, .35), 0 8px 16px rgba(220, 80, 140, .3);
+    transform: translateY(-2px);
+  }
+  .card.selected::after {
+    content: "✓";
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 18px; height: 18px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    box-shadow: 0 2px 4px rgba(0,0,0,.2);
+  }
+
+  /* ------------------------------ TOAST / AVISO ------------------------------ */
+  .toast {
+    position: fixed;
+    left: 50%; bottom: 26px;
+    transform: translateX(-50%) translateY(40px);
+    background: rgba(60, 25, 45, .92);
+    color: #fff;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s ease, transform .3s ease;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ------------------------------ RESPONSIVE ------------------------------ */
+  /* Tablet y celular: el personaje arriba, los paneles debajo */
+  @media (max-width: 980px) {
+    .app { flex-direction: column; align-items: center; }
+    .stage-wrap { order: -1; width: 100%; }
+    .stage { height: min(62vh, 560px); }
+    .panel { flex: 1 1 auto; width: 100%; max-width: 640px; max-height: none; overflow: visible; }
+  }
+  @media (max-width: 520px) {
+    body { padding: 10px; }
+    .stage { height: 58vh; }
+    .round-btn { width: 54px; height: 54px; font-size: 22px; }
+    .cards { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <h1>✨ Vístelo con Estilo ✨</h1>
+    <p>Crea el look de tu personaje · toca las tarjetas para vestirlo</p>
+  </header>
+
+  <div class="app">
+    <!-- Panel izquierdo: cabello, barba, camisas, chaquetas, pantalones -->
+    <aside class="panel panel-left" id="panelLeft"></aside>
+
+    <!-- Centro: personaje + botones de reset y guardar -->
+    <main class="stage-wrap">
+      <div class="stage" id="stage"></div>
+      <button class="round-btn reset-btn" id="resetBtn" title="Reiniciar outfit" aria-label="Reiniciar">↺</button>
+      <button class="round-btn save-btn"  id="saveBtn"  title="Guardar look"    aria-label="Guardar">✓</button>
+    </main>
+
+    <!-- Panel derecho: corbatas, zapatos, accesorios, gafas, bolsos -->
+    <aside class="panel panel-right" id="panelRight"></aside>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+/* ===========================================================================
+   1) PERSONAJE BASE  ·  CAPA FIJA Y BLOQUEADA (NO se modifica nunca)
+   ---------------------------------------------------------------------------
+   Hombre joven, contextura gordita/robusta, pancita visible, brazos y piernas
+   gruesas, rostro redondeado, mejillas suaves, ojos verdes, expresión amigable.
+   Dibujado con formas blandas superpuestas (estilo tierno). La silueta del
+   cuerpo NO cambia al cambiar la ropa.
+   =========================================================================== */
+const BODY_SVG = `
+  <defs>
+    <radialGradient id="cheek" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59a86" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#f59a86" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <!-- sombra en el piso -->
+  <ellipse cx="200" cy="775" rx="120" ry="16" fill="#7a2a55" opacity="0.12"/>
+
+  <!-- CUERPO GORDITO (piel) — formas blandas del mismo color que se fusionan -->
+  <g>
+    <!-- piernas gruesas -->
+    <ellipse cx="168" cy="522" rx="47" ry="88" fill="#f1c197"/>
+    <ellipse cx="232" cy="522" rx="47" ry="88" fill="#f1c197"/>
+    <ellipse cx="165" cy="662" rx="36" ry="92" fill="#f1c197"/>
+    <ellipse cx="235" cy="662" rx="36" ry="92" fill="#f1c197"/>
+    <!-- pies -->
+    <ellipse cx="160" cy="744" rx="33" ry="20" fill="#f1c197"/>
+    <ellipse cx="240" cy="744" rx="33" ry="20" fill="#f1c197"/>
+    <!-- caderas anchas -->
+    <ellipse cx="200" cy="442" rx="86" ry="62" fill="#f1c197"/>
+    <!-- pancita / torso redondo -->
+    <ellipse cx="200" cy="332" rx="95" ry="122" fill="#f1c197"/>
+    <!-- hombros / pecho ancho -->
+    <ellipse cx="200" cy="246" rx="92" ry="58" fill="#f1c197"/>
+    <!-- brazos gruesos -->
+    <ellipse cx="118" cy="300" rx="31" ry="76" fill="#f1c197"/>
+    <ellipse cx="282" cy="300" rx="31" ry="76" fill="#f1c197"/>
+    <ellipse cx="107" cy="410" rx="27" ry="63" fill="#f1c197"/>
+    <ellipse cx="293" cy="410" rx="27" ry="63" fill="#f1c197"/>
+    <!-- manos -->
+    <ellipse cx="103" cy="470" rx="25" ry="27" fill="#f1c197"/>
+    <ellipse cx="297" cy="470" rx="25" ry="27" fill="#f1c197"/>
+    <!-- cuello grueso -->
+    <rect x="171" y="170" width="58" height="58" rx="27" fill="#f1c197"/>
+    <!-- orejas -->
+    <ellipse cx="134" cy="122" rx="13" ry="19" fill="#f1c197"/>
+    <ellipse cx="266" cy="122" rx="13" ry="19" fill="#f1c197"/>
+    <!-- cabeza redonda -->
+    <ellipse cx="200" cy="116" rx="68" ry="74" fill="#f1c197"/>
+  </g>
+
+  <!-- sombreado suave para dar volumen -->
+  <ellipse cx="205" cy="368" rx="72" ry="82" fill="#e7b184" opacity="0.30" filter="url(#soft)"/>
+  <ellipse cx="200" cy="158" rx="42" ry="18" fill="#e2a779" opacity="0.25" filter="url(#soft)"/>
+
+  <!-- ROSTRO -->
+  <!-- mejillas sonrojadas -->
+  <ellipse cx="158" cy="140" rx="21" ry="14" fill="url(#cheek)"/>
+  <ellipse cx="242" cy="140" rx="21" ry="14" fill="url(#cheek)"/>
+  <!-- cejas -->
+  <path d="M161 92 Q176 85 190 91" stroke="#8a623c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <path d="M210 91 Q224 85 239 92" stroke="#8a623c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <!-- ojos verdes -->
+  <ellipse cx="176" cy="112" rx="11" ry="13" fill="#ffffff"/>
+  <ellipse cx="224" cy="112" rx="11" ry="13" fill="#ffffff"/>
+  <circle cx="178" cy="114" r="8" fill="#5e9e4f"/>
+  <circle cx="222" cy="114" r="8" fill="#5e9e4f"/>
+  <circle cx="178" cy="114" r="4" fill="#2c2c2c"/>
+  <circle cx="222" cy="114" r="4" fill="#2c2c2c"/>
+  <circle cx="181" cy="110" r="2.2" fill="#fff"/>
+  <circle cx="225" cy="110" r="2.2" fill="#fff"/>
+  <!-- nariz pequeña -->
+  <path d="M198 122 Q193 135 200 138 Q205 137 203 131" stroke="#d99e74" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <!-- sonrisa amigable -->
+  <path d="M181 152 Q200 169 219 152" stroke="#b06a52" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+`;
+
+/* ===========================================================================
+   2) CATEGORÍAS  ·  cada una es una CAPA con su z-index (orden de apilado)
+   ---------------------------------------------------------------------------
+   panel: en qué columna aparece ("left" / "right")
+   optional: si se puede dejar vacía (muestra tarjeta "Ninguno")
+   thumb: viewBox recortado para la miniatura de las tarjetas
+   z: capa/z-index de la categoría (menor = más atrás)
+   =========================================================================== */
+const CATEGORIES = [
+  { id:"cabello",    name:"Cabello",    icon:"💇", panel:"left",  optional:false, z:56, thumb:"118 36 164 150" },
+  { id:"barba",      name:"Barba",      icon:"🧔", panel:"left",  optional:true,  z:50, thumb:"140 116 120 100" },
+  { id:"camisas",    name:"Camisas",    icon:"👕", panel:"left",  optional:false, z:30, thumb:"92 198 216 270" },
+  { id:"chaquetas",  name:"Chaquetas",  icon:"🧥", panel:"left",  optional:true,  z:40, thumb:"72 188 256 320" },
+  { id:"pantalones", name:"Pantalones", icon:"👖", panel:"left",  optional:false, z:20, thumb:"110 415 180 300" },
+  { id:"corbatas",   name:"Corbatas",   icon:"👔", panel:"right", optional:true,  z:36, thumb:"172 200 56 185" },
+  { id:"zapatos",    name:"Zapatos",    icon:"👟", panel:"right", optional:false, z:24, thumb:"122 684 156 92" },
+  { id:"accesorios", name:"Accesorios", icon:"⌚", panel:"right", optional:true,  z:46, thumb:"82 200 236 290" },
+  { id:"gafas",      name:"Gafas",      icon:"🕶️", panel:"right", optional:true,  z:54, thumb:"148 90 104 56" },
+  { id:"bolsos",     name:"Bolsos",     icon:"👜", panel:"right", optional:true,  z:44, thumb:"78 200 150 250" },
+];
+
+/* ===========================================================================
+   3) ===== AGREGAR PRENDAS AQUÍ =====  ·  catálogo de ropa (objeto/arreglo)
+   ---------------------------------------------------------------------------
+   Para añadir una prenda nueva, copia un objeto y cambia:
+     id      -> identificador único (texto)
+     name    -> nombre visible
+     category-> una de las CATEGORIES de arriba
+     z       -> (opcional) capa/z-index propio; si se omite usa el de la categoría
+     svg     -> dibujo SVG o <image href="..."> dibujado en el viewBox 0 0 400 800,
+                alineado al CUERPO GORDITO (torso ~x100-300 / y205-456, etc.)
+   Puedes usar imágenes externas así:
+     svg: '<image href="ruta/imagen.png" x="100" y="200" width="200" height="260"/>'
+   =========================================================================== */
+const ITEMS = [
+
+  /* ----------------------------- CABELLO ----------------------------- */
+  { id:"hair_messy", name:"Despeinado", category:"cabello", svg:`
+    <path d="M132 122 C124 70 156 40 200 40 C244 40 276 70 268 122 C262 102 252 96 244 100 C250 86 246 74 238 70 C240 84 230 90 222 84 C228 72 220 62 210 64 C214 78 202 84 194 76 C198 64 188 56 180 62 C184 78 172 84 164 76 C168 90 156 96 150 88 C156 100 144 106 138 100 C146 112 140 120 132 122 Z" fill="#7a5230"/>
+    <path d="M168 70 C185 60 215 60 232 72" stroke="#9a6c3e" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.7"/>` },
+
+  { id:"hair_classic", name:"Clásico", category:"cabello", svg:`
+    <path d="M134 120 C130 66 160 44 200 44 C240 44 272 66 266 120 C258 96 244 86 232 92 C236 76 216 64 200 64 C176 64 160 80 166 96 C152 90 140 98 134 120 Z" fill="#7a5230"/>
+    <path d="M168 96 C176 78 200 72 216 82 C198 82 182 90 176 104 Z" fill="#9a6c3e"/>` },
+
+  { id:"hair_curly", name:"Rizado", category:"cabello", svg:`
+    <g fill="#6f4a29">
+      <circle cx="150" cy="80" r="20"/><circle cx="176" cy="60" r="20"/><circle cx="200" cy="54" r="21"/>
+      <circle cx="224" cy="60" r="20"/><circle cx="250" cy="80" r="20"/>
+      <circle cx="138" cy="104" r="16"/><circle cx="262" cy="104" r="16"/>
+      <path d="M136 118 C136 84 164 64 200 64 C236 64 264 84 264 118 C258 100 248 92 236 96 C238 82 220 74 200 74 C180 74 162 82 164 96 C152 92 142 100 136 118 Z"/>
+    </g>
+    <g fill="#8a623c" opacity="0.55"><circle cx="176" cy="58" r="7"/><circle cx="200" cy="52" r="7"/><circle cx="224" cy="58" r="7"/></g>` },
+
+  { id:"hair_fringe", name:"Flequillo", category:"cabello", svg:`
+    <path d="M132 124 C126 64 158 42 200 42 C246 42 276 66 268 126 C262 104 250 96 240 100 C246 84 238 70 224 66 C210 80 196 98 176 110 C160 120 146 120 138 112 C146 122 138 124 132 124 Z" fill="#7a5230"/>
+    <path d="M236 70 C240 96 220 120 190 132 C214 122 226 100 224 78 Z" fill="#9a6c3e" opacity="0.55"/>` },
+
+  /* ----------------------------- BARBA ----------------------------- */
+  { id:"beard_stubble", name:"Barba corta", category:"barba", svg:`
+    <path d="M148 130 C152 162 174 184 200 184 C226 184 248 162 252 130 C246 150 232 160 214 162 C214 156 208 152 200 152 C192 152 186 156 186 162 C168 160 154 150 148 130 Z" fill="#6f4a29" opacity="0.30"/>
+    <path d="M184 146 Q200 152 216 146 Q208 150 200 150 Q192 150 184 146 Z" fill="#6f4a29" opacity="0.30"/>` },
+
+  { id:"beard_full", name:"Barba completa", category:"barba", svg:`
+    <path d="M146 126 C150 162 172 186 200 186 C228 186 250 162 254 126 C248 150 234 160 216 162 C216 156 208 152 200 152 C192 152 184 156 184 162 C166 160 152 150 146 126 Z" fill="#6f4a29"/>
+    <path d="M182 144 Q200 154 218 144 Q209 150 200 150 Q191 150 182 144 Z" fill="#6f4a29"/>` },
+
+  { id:"beard_goatee", name:"Candado", category:"barba", svg:`
+    <path d="M184 152 C186 170 193 184 200 186 C207 184 214 170 216 152 C208 158 192 158 184 152 Z" fill="#6f4a29"/>
+    <path d="M182 144 Q200 154 218 144 Q209 150 200 150 Q191 150 182 144 Z" fill="#6f4a29"/>` },
+
+  /* ----------------------------- CAMISAS ----------------------------- */
+  { id:"shirt_dress", name:"Camisa blanca", category:"camisas", svg:`
+    <ellipse cx="118" cy="298" rx="33" ry="74" fill="#fafafa"/>
+    <ellipse cx="282" cy="298" rx="33" ry="74" fill="#fafafa"/>
+    <path d="M120 235 C120 215 150 205 200 205 C250 205 280 215 280 235 C300 270 300 330 296 360 C292 410 270 452 200 456 C130 452 108 410 104 360 C100 330 100 270 120 235 Z" fill="#fafafa"/>
+    <path d="M178 206 Q200 240 222 206 Q210 214 200 214 Q190 214 178 206 Z" fill="#f1c197"/>
+    <path d="M176 205 L196 230 L182 236 Z" fill="#ffffff" stroke="#dfe2e7" stroke-width="1.5"/>
+    <path d="M224 205 L204 230 L218 236 Z" fill="#ffffff" stroke="#dfe2e7" stroke-width="1.5"/>
+    <line x1="200" y1="230" x2="200" y2="450" stroke="#e4e7ec" stroke-width="3"/>
+    <g fill="#cfd4db"><circle cx="200" cy="270" r="2.6"/><circle cx="200" cy="305" r="2.6"/><circle cx="200" cy="340" r="2.6"/><circle cx="200" cy="375" r="2.6"/><circle cx="200" cy="410" r="2.6"/></g>
+    <path d="M104 360 C110 410 140 448 200 454 C150 448 130 410 126 360 Z" fill="#e4e7ec" opacity="0.55"/>` },
+
+  { id:"shirt_polo", name:"Polo deportivo", category:"camisas", svg:`
+    <ellipse cx="118" cy="298" rx="33" ry="74" fill="#fafafa"/>
+    <ellipse cx="282" cy="298" rx="33" ry="74" fill="#fafafa"/>
+    <path d="M120 235 C120 215 150 205 200 205 C250 205 280 215 280 235 C300 270 300 330 296 360 C292 410 270 452 200 456 C130 452 108 410 104 360 C100 330 100 270 120 235 Z" fill="#fafafa"/>
+    <path d="M150 250 C140 270 135 320 135 360" stroke="#d23b3b" stroke-width="6" fill="none"/>
+    <path d="M250 250 C260 270 265 320 265 360" stroke="#d23b3b" stroke-width="6" fill="none"/>
+    <path d="M176 206 L200 234 L224 206 L218 204 L200 224 L182 204 Z" fill="#eef0f3" stroke="#d6dae0" stroke-width="1.5"/>
+    <line x1="200" y1="224" x2="200" y2="270" stroke="#d6dae0" stroke-width="3"/>
+    <g fill="#cfd4db"><circle cx="200" cy="244" r="2.6"/><circle cx="200" cy="262" r="2.6"/></g>
+    <path d="M104 360 C110 410 140 448 200 454 C150 448 130 410 126 360 Z" fill="#e4e7ec" opacity="0.5"/>` },
+
+  { id:"shirt_tee_black", name:"Camiseta negra", category:"camisas", svg:`
+    <ellipse cx="120" cy="282" rx="32" ry="54" fill="#2b2b2f"/>
+    <ellipse cx="280" cy="282" rx="32" ry="54" fill="#2b2b2f"/>
+    <path d="M120 235 C120 215 150 205 200 205 C250 205 280 215 280 235 C300 270 300 330 296 360 C292 410 270 452 200 456 C130 452 108 410 104 360 C100 330 100 270 120 235 Z" fill="#2b2b2f"/>
+    <path d="M176 206 Q200 226 224 206 Q200 218 176 206 Z" fill="#f1c197"/>
+    <g transform="translate(200,322)">
+      <circle r="34" fill="#3a3a40"/>
+      <path d="M0 -26 L7 -8 L26 -8 L11 4 L17 22 L0 11 L-17 22 L-11 4 L-26 -8 L-7 -8 Z" fill="#e6d36a"/>
+    </g>` },
+
+  { id:"shirt_vneck", name:"Cuello en V", category:"camisas", svg:`
+    <ellipse cx="120" cy="282" rx="32" ry="54" fill="#f4f4f4"/>
+    <ellipse cx="280" cy="282" rx="32" ry="54" fill="#f4f4f4"/>
+    <path d="M120 235 C120 215 150 205 200 205 C250 205 280 215 280 235 C300 270 300 330 296 360 C292 410 270 452 200 456 C130 452 108 410 104 360 C100 330 100 270 120 235 Z" fill="#f4f4f4"/>
+    <path d="M178 206 L200 246 L222 206 L214 204 L200 232 L186 204 Z" fill="#f1c197"/>
+    <path d="M104 360 C110 410 140 448 200 454 C150 448 130 410 126 360 Z" fill="#e4e7ec" opacity="0.5"/>` },
+
+  /* ----------------------------- CHAQUETAS ----------------------------- */
+  { id:"jacket_duffle", name:"Abrigo café", category:"chaquetas", svg:`
+    <ellipse cx="114" cy="296" rx="37" ry="80" fill="#b6794a"/>
+    <ellipse cx="103" cy="408" rx="31" ry="66" fill="#b6794a"/>
+    <ellipse cx="286" cy="296" rx="37" ry="80" fill="#b6794a"/>
+    <ellipse cx="297" cy="408" rx="31" ry="66" fill="#b6794a"/>
+    <ellipse cx="100" cy="462" rx="28" ry="16" fill="#9a6238"/>
+    <ellipse cx="300" cy="462" rx="28" ry="16" fill="#9a6238"/>
+    <path d="M118 230 C112 250 108 290 108 360 C108 420 110 470 116 486 L186 486 C188 460 188 380 188 300 C188 260 186 240 184 232 C160 226 138 226 118 230 Z" fill="#b6794a"/>
+    <path d="M282 230 C288 250 292 290 292 360 C292 420 290 470 284 486 L214 486 C212 460 212 380 212 300 C212 260 214 240 216 232 C240 226 262 226 282 230 Z" fill="#b6794a"/>
+    <path d="M150 224 C160 200 185 194 200 194 C215 194 240 200 250 224 C246 244 232 258 214 260 L214 232 C208 228 192 228 186 232 L186 260 C168 258 154 244 150 224 Z" fill="#a86e42"/>
+    <g fill="#5f3a20"><rect x="150" y="270" width="30" height="7" rx="3"/><rect x="150" y="320" width="30" height="7" rx="3"/><rect x="150" y="370" width="30" height="7" rx="3"/><rect x="220" y="270" width="30" height="7" rx="3"/><rect x="220" y="320" width="30" height="7" rx="3"/><rect x="220" y="370" width="30" height="7" rx="3"/></g>
+    <path d="M108 360 C108 420 110 470 116 486 L150 486 C144 470 142 420 142 360 Z" fill="#9a6238" opacity="0.5"/>` },
+
+  { id:"jacket_puffer", name:"Chaqueta roja", category:"chaquetas", svg:`
+    <ellipse cx="114" cy="296" rx="38" ry="80" fill="#d23b3b"/>
+    <ellipse cx="103" cy="408" rx="32" ry="64" fill="#d23b3b"/>
+    <ellipse cx="286" cy="296" rx="38" ry="80" fill="#d23b3b"/>
+    <ellipse cx="297" cy="408" rx="32" ry="64" fill="#d23b3b"/>
+    <path d="M118 232 C112 252 106 300 106 360 C106 420 112 470 122 486 L278 486 C288 470 294 420 294 360 C294 300 288 252 282 232 C250 222 150 222 118 232 Z" fill="#d23b3b"/>
+    <path d="M150 224 C162 206 184 200 200 200 C216 200 238 206 250 224 C242 214 216 210 200 210 C184 210 158 214 150 224 Z" fill="#b02a2a"/>
+    <g stroke="#b02a2a" stroke-width="4" opacity="0.85"><path d="M110 272 H290"/><path d="M108 308 H292"/><path d="M106 344 H294"/><path d="M106 380 H294"/><path d="M108 416 H292"/><path d="M112 450 H288"/></g>
+    <line x1="200" y1="224" x2="200" y2="486" stroke="#7a1c1c" stroke-width="4"/>
+    <g stroke="#b02a2a" stroke-width="3" opacity="0.7"><path d="M90 305 H140"/><path d="M86 352 H136"/><path d="M84 400 H130"/><path d="M260 305 H310"/><path d="M264 352 H314"/><path d="M270 400 H316"/></g>` },
+
+  { id:"jacket_track", name:"Deportiva gris", category:"chaquetas", svg:`
+    <ellipse cx="114" cy="296" rx="36" ry="78" fill="#8c9097"/>
+    <ellipse cx="103" cy="406" rx="31" ry="62" fill="#8c9097"/>
+    <ellipse cx="286" cy="296" rx="36" ry="78" fill="#8c9097"/>
+    <ellipse cx="297" cy="406" rx="31" ry="62" fill="#8c9097"/>
+    <path d="M118 232 C112 252 106 300 106 358 C106 418 112 466 122 482 L278 482 C288 466 294 418 294 358 C294 300 288 252 282 232 C250 222 150 222 118 232 Z" fill="#8c9097"/>
+    <path d="M150 226 C162 208 184 202 200 202 C216 202 238 208 250 226 L250 244 C238 232 216 228 200 228 C184 228 162 232 150 244 Z" fill="#6f747c"/>
+    <line x1="200" y1="226" x2="200" y2="482" stroke="#4f535a" stroke-width="5"/>
+    <path d="M150 250 C140 272 134 320 132 360" stroke="#d23b3b" stroke-width="7" fill="none"/>
+    <path d="M250 250 C260 272 266 320 268 360" stroke="#d23b3b" stroke-width="7" fill="none"/>
+    <path d="M160 250 C150 272 144 320 142 360" stroke="#1f1f24" stroke-width="4" fill="none"/>
+    <path d="M240 250 C250 272 256 320 258 360" stroke="#1f1f24" stroke-width="4" fill="none"/>` },
+
+  /* ----------------------------- PANTALONES ----------------------------- */
+  { id:"pants_cargo", name:"Cargo beige", category:"pantalones", svg:`
+    <path d="M120 426 C118 470 122 510 130 520 L196 520 L196 426 Z" fill="#e7d6b0"/>
+    <path d="M280 426 C282 470 278 510 270 520 L204 520 L204 426 Z" fill="#e7d6b0"/>
+    <path d="M124 510 C118 580 120 650 134 702 L176 702 C180 640 180 570 178 510 Z" fill="#e7d6b0"/>
+    <path d="M276 510 C282 580 280 650 266 702 L224 702 C220 640 220 570 222 510 Z" fill="#e7d6b0"/>
+    <rect x="118" y="420" width="164" height="16" rx="7" fill="#dcca9e"/>
+    <rect x="130" y="560" width="36" height="44" rx="6" fill="#dcca9e" stroke="#cdb98e" stroke-width="2"/>
+    <rect x="234" y="560" width="36" height="44" rx="6" fill="#dcca9e" stroke="#cdb98e" stroke-width="2"/>
+    <path d="M150 520 C146 600 148 660 156 702" stroke="#d0bc8c" stroke-width="2" fill="none"/>
+    <path d="M250 520 C254 600 252 660 244 702" stroke="#d0bc8c" stroke-width="2" fill="none"/>
+    <path d="M124 510 C118 580 120 650 134 702 L150 702 C140 650 138 580 142 510 Z" fill="#d4c094" opacity="0.45"/>` },
+
+  { id:"pants_jeans_shorts", name:"Bermuda mezclilla", category:"pantalones", svg:`
+    <path d="M120 426 C118 466 122 500 130 510 L196 510 L196 426 Z" fill="#3f6699"/>
+    <path d="M280 426 C282 466 278 500 270 510 L204 510 L204 426 Z" fill="#3f6699"/>
+    <path d="M124 505 C120 540 124 565 136 575 L182 575 C186 560 186 530 184 505 Z" fill="#3f6699"/>
+    <path d="M276 505 C280 540 276 565 264 575 L218 575 C214 560 214 530 216 505 Z" fill="#3f6699"/>
+    <rect x="118" y="420" width="164" height="16" rx="7" fill="#365a87"/>
+    <path d="M134 575 q12 8 48 0" stroke="#bcd0e6" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+    <path d="M218 575 q12 8 46 0" stroke="#bcd0e6" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+    <path d="M150 436 V560" stroke="#cdd9ea" stroke-width="2" stroke-dasharray="4 4" opacity="0.6"/>
+    <path d="M250 436 V560" stroke="#cdd9ea" stroke-width="2" stroke-dasharray="4 4" opacity="0.6"/>` },
+
+  { id:"pants_shorts_black", name:"Short negro", category:"pantalones", svg:`
+    <path d="M120 426 C118 466 122 500 130 510 L196 510 L196 426 Z" fill="#2b2b2f"/>
+    <path d="M280 426 C282 466 278 500 270 510 L204 510 L204 426 Z" fill="#2b2b2f"/>
+    <path d="M124 505 C120 545 124 570 136 580 L182 580 C186 560 186 530 184 505 Z" fill="#2b2b2f"/>
+    <path d="M276 505 C280 545 276 570 264 580 L218 580 C214 560 214 530 216 505 Z" fill="#2b2b2f"/>
+    <rect x="118" y="420" width="164" height="16" rx="7" fill="#1f1f24"/>
+    <path d="M150 436 V570" stroke="#3f3f46" stroke-width="2"/>
+    <path d="M250 436 V570" stroke="#3f3f46" stroke-width="2"/>` },
+
+  { id:"pants_jeans_dark", name:"Jeans oscuros", category:"pantalones", svg:`
+    <path d="M120 426 C118 470 122 510 130 520 L196 520 L196 426 Z" fill="#2f4a6b"/>
+    <path d="M280 426 C282 470 278 510 270 520 L204 520 L204 426 Z" fill="#2f4a6b"/>
+    <path d="M124 510 C118 580 120 650 134 702 L176 702 C180 640 180 570 178 510 Z" fill="#2f4a6b"/>
+    <path d="M276 510 C282 580 280 650 266 702 L224 702 C220 640 220 570 222 510 Z" fill="#2f4a6b"/>
+    <rect x="118" y="420" width="164" height="16" rx="7" fill="#28415e"/>
+    <path d="M150 436 V700" stroke="#cd9a5a" stroke-width="2" stroke-dasharray="5 4" opacity="0.5"/>
+    <path d="M250 436 V700" stroke="#cd9a5a" stroke-width="2" stroke-dasharray="5 4" opacity="0.5"/>
+    <path d="M124 510 C118 580 120 650 134 702 L150 702 C140 650 138 580 142 510 Z" fill="#28415e" opacity="0.5"/>` },
+
+  /* ----------------------------- CORBATAS ----------------------------- */
+  { id:"tie_red", name:"Corbata roja", category:"corbatas", svg:`
+    <path d="M190 212 L210 212 L214 226 L200 238 L186 226 Z" fill="#c0392b"/>
+    <path d="M194 238 L206 238 L215 350 L200 374 L185 350 Z" fill="#d23b3b"/>
+    <g stroke="#b02a2a" stroke-width="2" opacity="0.55"><path d="M190 250 l18 14"/><path d="M188 274 l22 16"/><path d="M188 300 l24 16"/><path d="M189 326 l22 16"/></g>` },
+
+  { id:"tie_navy", name:"Corbata azul", category:"corbatas", svg:`
+    <path d="M190 212 L210 212 L214 226 L200 238 L186 226 Z" fill="#1f3a63"/>
+    <path d="M194 238 L206 238 L215 350 L200 374 L185 350 Z" fill="#274a7d"/>
+    <g stroke="#1f3a63" stroke-width="3" opacity="0.7"><path d="M190 252 l22 14"/><path d="M189 286 l24 16"/><path d="M190 320 l22 16"/></g>` },
+
+  { id:"tie_cravat", name:"Cuello blanco", category:"corbatas", svg:`
+    <path d="M180 210 L200 230 L220 210 L216 206 L200 222 L184 206 Z" fill="#fafafa" stroke="#dde0e5" stroke-width="1.5"/>
+    <path d="M188 226 C186 250 190 270 200 280 C210 270 214 250 212 226 C206 234 194 234 188 226 Z" fill="#f4f4f4" stroke="#e1e4e9" stroke-width="1.5"/>` },
+
+  /* ----------------------------- ZAPATOS ----------------------------- */
+  { id:"boots_brown", name:"Botas café", category:"zapatos", svg:`
+    <path d="M134 690 C130 716 130 738 140 748 C152 758 182 758 190 748 C194 736 192 712 190 692 Z" fill="#7a4a28"/>
+    <path d="M132 744 C130 754 138 762 162 762 C186 762 196 756 192 746 C180 752 146 752 132 744 Z" fill="#5f3a20"/>
+    <g stroke="#5f3a20" stroke-width="2"><path d="M150 700 H180"/><path d="M150 712 H182"/><path d="M150 724 H182"/></g>
+    <line x1="166" y1="694" x2="166" y2="730" stroke="#caa06e" stroke-width="2"/>
+    <path d="M210 690 C208 712 206 736 210 748 C218 758 248 758 260 748 C270 738 270 716 266 690 Z" fill="#7a4a28"/>
+    <path d="M208 744 C204 756 214 762 238 762 C262 762 270 754 268 744 C254 752 220 752 208 744 Z" fill="#5f3a20"/>
+    <g stroke="#5f3a20" stroke-width="2"><path d="M220 700 H250"/><path d="M218 712 H250"/><path d="M218 724 H250"/></g>
+    <line x1="234" y1="694" x2="234" y2="730" stroke="#caa06e" stroke-width="2"/>` },
+
+  { id:"sneakers_white", name:"Zapatillas", category:"zapatos", svg:`
+    <path d="M132 712 C130 730 132 744 142 750 C156 756 184 754 190 746 C194 736 192 722 188 712 Z" fill="#f4f4f4"/>
+    <path d="M128 744 C126 754 138 760 162 760 C186 760 194 752 190 744 Z" fill="#dfe2e7"/>
+    <path d="M150 716 C156 726 168 730 184 728" stroke="#c9ced6" stroke-width="2" fill="none"/>
+    <g stroke="#b9bfc8" stroke-width="2"><path d="M156 720 l14 4"/><path d="M158 728 l12 4"/></g>
+    <path d="M210 712 C206 722 204 736 208 746 C214 754 242 756 258 750 C268 744 270 730 268 712 Z" fill="#f4f4f4"/>
+    <path d="M210 744 C206 752 214 760 238 760 C262 760 274 754 272 744 Z" fill="#dfe2e7"/>
+    <path d="M216 728 C232 730 244 726 250 716" stroke="#c9ced6" stroke-width="2" fill="none"/>
+    <g stroke="#b9bfc8" stroke-width="2"><path d="M230 720 l14 4"/><path d="M228 728 l14 4"/></g>` },
+
+  { id:"shoes_dress_black", name:"Zapatos negros", category:"zapatos", svg:`
+    <path d="M136 720 C132 736 134 748 146 752 C162 758 188 752 196 742 C198 734 196 726 192 720 Z" fill="#2b2b2f"/>
+    <ellipse cx="166" cy="754" rx="34" ry="8" fill="#1c1c20"/>
+    <path d="M150 724 C158 732 176 732 188 724" stroke="#46464d" stroke-width="2" fill="none"/>
+    <path d="M204 720 C200 726 200 734 204 742 C212 752 240 758 256 752 C268 748 270 736 264 720 Z" fill="#2b2b2f"/>
+    <ellipse cx="234" cy="754" rx="34" ry="8" fill="#1c1c20"/>
+    <path d="M212 724 C224 732 242 732 250 724" stroke="#46464d" stroke-width="2" fill="none"/>` },
+
+  /* ----------------------------- ACCESORIOS (reloj, celular, collar) ----------------------------- */
+  { id:"acc_watch", name:"Reloj", category:"accesorios", svg:`
+    <g transform="translate(101,452)">
+      <rect x="-10" y="-22" width="20" height="20" rx="3" fill="#2b2b2f"/>
+      <rect x="-10" y="6" width="20" height="20" rx="3" fill="#2b2b2f"/>
+      <circle r="14" fill="#1c1c20"/><circle r="11" fill="#3a3a40"/><circle r="2" fill="#e8c46a"/>
+      <line x1="0" y1="0" x2="0" y2="-7" stroke="#e8c46a" stroke-width="1.5"/>
+      <line x1="0" y1="0" x2="5" y2="3" stroke="#e8c46a" stroke-width="1.5"/>
+    </g>` },
+
+  { id:"acc_phone", name:"Celular", category:"accesorios", svg:`
+    <g transform="translate(297,468) rotate(8)">
+      <rect x="-14" y="-26" width="28" height="52" rx="6" fill="#1c1c20"/>
+      <rect x="-11" y="-22" width="22" height="40" rx="3" fill="#3a6ea5"/>
+      <circle cx="0" cy="21" r="3" fill="#3a3a40"/>
+    </g>` },
+
+  { id:"acc_necklace", name:"Collar", category:"accesorios", svg:`
+    <path d="M178 206 C176 230 188 252 200 256 C212 252 224 230 222 206" stroke="#b9bdc4" stroke-width="3" fill="none"/>
+    <rect x="194" y="250" width="12" height="18" rx="2" fill="#c7ccd3" stroke="#9aa0a8" stroke-width="1.5"/>` },
+
+  /* ----------------------------- GAFAS ----------------------------- */
+  { id:"glasses_clear", name:"Lentes", category:"gafas", svg:`
+    <g fill="none" stroke="#2b2b2f" stroke-width="4">
+      <rect x="156" y="100" width="34" height="26" rx="10"/>
+      <rect x="210" y="100" width="34" height="26" rx="10"/>
+      <path d="M190 110 H210"/><path d="M156 108 L140 104"/><path d="M244 108 L260 104"/>
+    </g>` },
+
+  { id:"glasses_sun", name:"Gafas de sol", category:"gafas", svg:`
+    <rect x="156" y="100" width="34" height="26" rx="10" fill="#1c1c20" stroke="#2b2b2f" stroke-width="3"/>
+    <rect x="210" y="100" width="34" height="26" rx="10" fill="#1c1c20" stroke="#2b2b2f" stroke-width="3"/>
+    <path d="M190 108 H210" stroke="#2b2b2f" stroke-width="4"/>
+    <path d="M156 106 L140 102" stroke="#2b2b2f" stroke-width="4"/>
+    <path d="M244 106 L260 102" stroke="#2b2b2f" stroke-width="4"/>
+    <path d="M162 106 l8 0" stroke="#5a5a66" stroke-width="3" opacity="0.6"/>` },
+
+  /* ----------------------------- BOLSOS ----------------------------- */
+  { id:"bag_messenger", name:"Bolso bandolera", category:"bolsos", svg:`
+    <path d="M262 214 L120 400" stroke="#6b4a32" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <rect x="86" y="382" width="74" height="60" rx="10" fill="#7a5638"/>
+    <path d="M86 398 L160 398 L160 382 L86 382 Z" fill="#6b4a32"/>
+    <rect x="116" y="398" width="14" height="12" rx="2" fill="#caa06e"/>` },
+
+  /* ===== Copia un objeto de arriba para crear más prendas ===== */
+];
+
+/* ===========================================================================
+   4) OUTFIT POR DEFECTO (look inicial parecido a la imagen de referencia)
+   =========================================================================== */
+const DEFAULT_OUTFIT = {
+  cabello:"hair_messy", barba:"", camisas:"shirt_dress", chaquetas:"jacket_duffle",
+  pantalones:"pants_cargo", corbatas:"tie_red", zapatos:"boots_brown",
+  accesorios:"acc_watch", gafas:"", bolsos:""
+};
+
+/* ===========================================================================
+   5) LÓGICA DEL JUEGO
+   =========================================================================== */
+const STORAGE_KEY = "dressup_outfit_v1";
+const stage      = document.getElementById("stage");
+const panelLeft  = document.getElementById("panelLeft");
+const panelRight = document.getElementById("panelRight");
+const toastEl    = document.getElementById("toast");
+
+let state = {};   // { categoria: idPrenda }
+
+// Envuelve contenido SVG en un <svg> con el viewBox del personaje
+function svgWrap(inner, viewBox) {
+  return `<svg viewBox="${viewBox || "0 0 400 800"}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+}
+function findItem(id) { return ITEMS.find(it => it.id === id); }
+function catById(id)  { return CATEGORIES.find(c => c.id === id); }
+
+// ---- Construir el escenario: capa base (bloqueada) + una capa por categoría ----
+function buildStage() {
+  stage.innerHTML = `<div class="layer layer-body" style="z-index:10">${svgWrap(BODY_SVG)}</div>`;
+  CATEGORIES.forEach(cat => {
+    const layer = document.createElement("div");
+    layer.className = "layer";
+    layer.id = "layer-" + cat.id;
+    layer.style.zIndex = cat.z;
+    stage.appendChild(layer);
+  });
+}
+
+// ---- Construir los paneles con sus categorías y tarjetas ----
+function buildPanels() {
+  CATEGORIES.forEach(cat => {
+    const panel = cat.panel === "left" ? panelLeft : panelRight;
+    const sec = document.createElement("section");
+    sec.className = "cat";
+    sec.innerHTML = `<h3><span class="ico">${cat.icon}</span>${cat.name}</h3><div class="cards" id="cards-${cat.id}"></div>`;
+    panel.appendChild(sec);
+    const cards = sec.querySelector(".cards");
+    if (cat.optional) cards.appendChild(makeCard(cat, null));            // tarjeta "Ninguno"
+    ITEMS.filter(it => it.category === cat.id).forEach(it => cards.appendChild(makeCard(cat, it)));
+  });
+}
+
+// ---- Crear una tarjeta clicable (con miniatura del item) ----
+function makeCard(cat, item) {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "card";
+  card.dataset.cat = cat.id;
+  card.dataset.id = item ? item.id : "";
+  if (item) {
+    card.title = item.name;
+    card.setAttribute("aria-label", item.name);
+    card.innerHTML = svgWrap(item.svg, cat.thumb).replace("<svg ", `<svg class="thumb" `);
+  } else {
+    card.title = "Ninguno";
+    card.setAttribute("aria-label", "Ninguno");
+    card.classList.add("card-none");
+    card.innerHTML = `<span class="none-ico">⊘</span>`;
+  }
+  card.addEventListener("click", () => onPick(cat, item ? item.id : ""));
+  return card;
+}
+
+// ---- Click en una tarjeta ----
+function onPick(cat, id) {
+  const current = state[cat.id] || "";
+  // Si la categoría es opcional y se toca la prenda ya puesta, se quita (toggle)
+  if (cat.optional && id !== "" && id === current) id = "";
+  setItem(cat.id, id, true);
+  saveOutfit();
+}
+
+// ---- Aplicar una prenda a su capa y marcar la tarjeta seleccionada ----
+function setItem(catId, id, animate) {
+  state[catId] = id;
+  const item  = findItem(id);
+  const layer = document.getElementById("layer-" + catId);
+  layer.innerHTML = item ? svgWrap(item.svg) : "";
+  // z-index propio del item (si lo define) o el de la categoría
+  layer.style.zIndex = (item && item.z != null) ? item.z : catById(catId).z;
+
+  if (animate && item) {
+    const svg = layer.firstElementChild;
+    if (svg) { svg.classList.remove("pop"); void svg.offsetWidth; svg.classList.add("pop"); }  // reinicia animación
+  }
+  // estado visual de las tarjetas
+  document.querySelectorAll(`#cards-${catId} .card`).forEach(c => {
+    c.classList.toggle("selected", (c.dataset.id || "") === id);
+  });
+}
+
+// ---- Aplicar un outfit completo ----
+function applyOutfit(outfit) {
+  CATEGORIES.forEach(cat => setItem(cat.id, outfit[cat.id] || "", false));
+}
+
+// ---- Guardar / cargar con localStorage ----
+function saveOutfit() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function loadOutfit() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_OUTFIT };
+    const saved = JSON.parse(raw);
+    const merged = { ...DEFAULT_OUTFIT };
+    CATEGORIES.forEach(cat => { if (cat.id in saved) merged[cat.id] = saved[cat.id]; });
+    return merged;
+  } catch (e) { return { ...DEFAULT_OUTFIT }; }
+}
+
+// ---- Reiniciar al look por defecto ----
+function resetOutfit() {
+  applyOutfit({ ...DEFAULT_OUTFIT });
+  saveOutfit();
+  showToast("Outfit reiniciado ↺");
+}
+
+// ---- Guardar / exportar el look como imagen PNG (captura con canvas) ----
+function exportLook() {
+  const layers = [...stage.querySelectorAll(".layer")]
+    .sort((a, b) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
+  let inner = "";
+  layers.forEach(l => {
+    const svg = l.querySelector("svg");
+    if (svg && svg.innerHTML.trim()) inner += `<g>${svg.innerHTML}</g>`;
+  });
+
+  const W = 600, H = 1200;
+  const out =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="${W}" height="${H}">` +
+    `<defs><linearGradient id="exbg" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#ffe1ee"/><stop offset="1" stop-color="#ffb6d4"/></linearGradient></defs>` +
+    `<rect width="400" height="800" fill="url(#exbg)"/>${inner}</svg>`;
+
+  const img = new Image();
+  img.onload = function () {
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    cv.getContext("2d").drawImage(img, 0, 0, W, H);
+    try {
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/png");
+      a.download = "mi-look.png";
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast("¡Look guardado como imagen! 📸");
+    } catch (e) {
+      showToast("Look listo ✨ (no se pudo descargar la imagen)");
+    }
+  };
+  img.onerror = function () { showToast("No se pudo generar la imagen 😕"); };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(out);
+}
+
+// ---- Aviso temporal (toast) ----
+let toastTimer;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+}
+
+// ---- Arranque ----
+function init() {
+  buildStage();
+  buildPanels();
+  state = loadOutfit();
+  applyOutfit(state);
+  document.getElementById("resetBtn").addEventListener("click", resetOutfit);
+  document.getElementById("saveBtn").addEventListener("click", exportLook);
+}
+init();
+</script>
+</body>
+</html>
